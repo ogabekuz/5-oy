@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>N23 Chat</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.container {
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  width: 100%;
+  max-width: 1200px;
+  height: 800px;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 80px;
+  background: linear-gradient(180deg, #1e3c72 0%, #2a5298 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 0;
+}
+
+.logo {
+  color: white;
+  font-size: 28px;
+  font-weight: bold;
+  margin-bottom: 40px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.nav-item {
+  width: 50px;
+  height: 50px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 15px;
+  cursor: pointer;
+  transition: all 0.3s;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 24px;
+  position: relative;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  transform: translateX(5px);
+}
+
+.nav-item.active {
+  background: white;
+  color: #1e3c72;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+}
+
+.notification-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  background: #ff4757;
+  color: white;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+/* Main Content */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+  color: white;
+  padding: 25px 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header h1 {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.connection-status {
+  padding: 8px 15px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  background: #feca57;
+  border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+
+.status-dot.connected {
+  background: #2ecc71;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.content-area {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.tab-content {
+  display: none;
+  height: 100%;
+  animation: fadeIn 0.3s ease;
+}
+
+.tab-content.active {
+  display: block;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Chat Tab */
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+#messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 30px;
+  list-style: none;
+  background: #f5f7fa;
+}
+
+#messages li {
+  background: white;
+  margin-bottom: 15px;
+  padding: 15px 20px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  animation: slideIn 0.3s ease;
+  word-wrap: break-word;
+  max-width: 70%;
+}
+
+#messages li.system-message {
+  background: #e3f2fd;
+  color: #1976d2;
+  font-style: italic;
+  text-align: center;
+  font-size: 13px;
+  max-width: 100%;
+  margin: 10px auto;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-input {
+  display: flex;
+  padding: 25px 30px;
+  background: white;
+  border-top: 2px solid #e8ecef;
+  gap: 15px;
+}
+
+#message {
+  flex: 1;
+  padding: 15px 20px;
+  border: 2px solid #e0e0e0;
+  border-radius: 25px;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.3s;
+}
+
+#message:focus {
+  border-color: #2a5298;
+}
+
+.send-btn {
+  background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+  color: white;
+  border: none;
+  padding: 15px 30px;
+  border-radius: 25px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.send-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 20px rgba(30, 60, 114, 0.4);
+}
+
+.send-btn:active {
+  transform: translateY(0);
+}
+
+/* Notifications Tab */
+.notifications-container {
+  padding: 30px;
+  overflow-y: auto;
+  height: 100%;
+  background: #f5f7fa;
+}
+
+.notification-item {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 15px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  border-left: 4px solid #2a5298;
+  animation: slideIn 0.3s ease;
+}
+
+.notification-item.unread {
+  background: #e3f2fd;
+  border-left-color: #ff4757;
+}
+
+.notification-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.notification-title {
+  font-weight: 600;
+  color: #1e3c72;
+  font-size: 16px;
+}
+
+.notification-time {
+  color: #999;
+  font-size: 12px;
+}
+
+.notification-body {
+  color: #555;
+  line-height: 1.6;
+}
+
+/* Map Tab */
+.map-container {
+  height: 100%;
+  background: #f5f7fa;
+  position: relative;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+}
+
+.map-overlay {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+  max-width: 300px;
+  z-index: 1000;
+}
+
+.map-overlay h3 {
+  margin-bottom: 10px;
+  color: #1e3c72;
+}
+
+.map-overlay p {
+  color: #666;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.location-marker {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  background: #ff4757;
+  border-radius: 50%;
+  border: 4px solid white;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  animation: bounce 2s infinite;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2a5298;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #1e3c72;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="logo">N23</div>
+    <div class="nav-item active" onclick="switchTab('chat')" data-tab="chat">
+      💬
+    </div>
+    <div class="nav-item" onclick="switchTab('notifications')" data-tab="notifications">
+      🔔
+      <span class="notification-badge" id="notifBadge">3</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('map')" data-tab="map">
+      📍
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <div class="header">
+      <h1 id="headerTitle">Personal Chat</h1>
+      <div class="connection-status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Connecting...</span>
+      </div>
+    </div>
+
+    <div class="content-area">
+      <!-- Chat Tab -->
+      <div class="tab-content active" id="chat">
+        <div class="chat-container">
+          <ul id="messages"></ul>
+          <div class="chat-input">
+            <input type="text" id="message" placeholder="Type your message...">
+            <button class="send-btn" onclick="sendMessage()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notifications Tab -->
+      <div class="tab-content" id="notifications">
+        <div class="notifications-container" id="notificationsList">
+          <div class="notification-item unread">
+            <div class="notification-header">
+              <span class="notification-title">New User Joined</span>
+              <span class="notification-time">2 min ago</span>
+            </div>
+            <div class="notification-body">
+              User_456 has joined the chat. Say hello!
+            </div>
+          </div>
+          <div class="notification-item unread">
+            <div class="notification-header">
+              <span class="notification-title">System Update</span>
+              <span class="notification-time">1 hour ago</span>
+            </div>
+            <div class="notification-body">
+              New features available! Check out the map tab.
+            </div>
+          </div>
+          <div class="notification-item unread">
+            <div class="notification-header">
+              <span class="notification-title">Welcome to N23</span>
+              <span class="notification-time">Today</span>
+            </div>
+            <div class="notification-body">
+              Welcome to N23 Personal Chat! Start messaging now.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Tab -->
+      <div class="tab-content" id="map">
+        <div class="map-container">
+          <div id="mapView"></div>
+          <div class="map-overlay">
+            <h3>📍 Your Location</h3>
+            <p id="locationName">Tashkent, Uzbekistan</p>
+            <p style="margin-top: 10px; font-size: 12px;">Active users nearby: <span id="nearbyUsers">5</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const socket = io('http://localhost:3000');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const messageInput = document.getElementById('message');
+const messagesList = document.getElementById('messages');
+const headerTitle = document.getElementById('headerTitle');
+const notifBadge = document.getElementById('notifBadge');
+
+let notificationCount = 3;
+let map = null;
+let userMarker = null;
+
+// Initialize map
+function initMap() {
+  if (map) return; // Already initialized
+  
+  // Tashkent coordinates
+  const tashkentCoords = [41.2995, 69.2401];
+  
+  map = L.map('mapView').setView(tashkentCoords, 12);
+  
+  // Add OpenStreetMap tiles
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(map);
+  
+  // Add user marker
+  const customIcon = L.divIcon({
+    className: 'custom-marker',
+    html: '<div style="background: #ff4757; width: 30px; height: 30px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15]
+  });
+  
+  userMarker = L.marker(tashkentCoords, { icon: customIcon }).addTo(map)
+    .bindPopup('<b>You are here!</b><br>Tashkent, Uzbekistan')
+    .openPopup();
+  
+  // Add some random nearby users
+  addNearbyUsers();
+  
+  // Get user's actual location if available
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition((position) => {
+      const userCoords = [position.coords.latitude, position.coords.longitude];
+      map.setView(userCoords, 13);
+      userMarker.setLatLng(userCoords);
+      
+      // Reverse geocoding to get location name
+      fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.coords.latitude}&lon=${position.coords.longitude}`)
+        .then(res => res.json())
+        .then(data => {
+          document.getElementById('locationName').textContent = data.display_name.split(',').slice(0, 3).join(',');
+        });
+    });
+  }
+}
+
+function addNearbyUsers() {
+  const baseCoords = map.getCenter();
+  const colors = ['#3498db', '#2ecc71', '#f39c12', '#9b59b6', '#e74c3c'];
+  
+  for (let i = 0; i < 5; i++) {
+    const lat = baseCoords.lat + (Math.random() - 0.5) * 0.05;
+    const lng = baseCoords.lng + (Math.random() - 0.5) * 0.05;
+    
+    const userIcon = L.divIcon({
+      className: 'user-marker',
+      html: `<div style="background: ${colors[i]}; width: 20px; height: 20px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3);"></div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10]
+    });
+    
+    L.marker([lat, lng], { icon: userIcon }).addTo(map)
+      .bindPopup(`<b>User ${i + 1}</b><br>Online now`);
+  }
+}
+
+// Connection handlers
+socket.on('connect', () => {
+  statusText.textContent = 'Connected';
+  statusDot.classList.add('connected');
+});
+
+socket.on('disconnect', () => {
+  statusText.textContent = 'Disconnected';
+  statusDot.classList.remove('connected');
+});
+
+// Tab switching
+function switchTab(tabName) {
+  // Remove active class from all nav items
+  document.querySelectorAll('.nav-item').forEach(item => {
+    item.classList.remove('active');
+  });
+  
+  // Add active class to clicked nav item
+  document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+  
+  // Hide all tab contents
+  document.querySelectorAll('.tab-content').forEach(content => {
+    content.classList.remove('active');
+  });
+  
+  // Show selected tab content
+  document.getElementById(tabName).classList.add('active');
+  
+  // Update header title
+  const titles = {
+    chat: 'Personal Chat',
+    notifications: 'Notifications',
+    map: 'Location Map'
+  };
+  headerTitle.textContent = titles[tabName];
+  
+  // Clear notification badge when viewing notifications
+  if (tabName === 'notifications') {
+    notificationCount = 0;
+    notifBadge.textContent = '0';
+    notifBadge.style.display = 'none';
+  }
+  
+  // Initialize map when map tab is opened
+  if (tabName === 'map') {
+    setTimeout(() => {
+      initMap();
+      if (map) {
+        map.invalidateSize(); // Fix map display issues
+      }
+    }, 100);
+  }
+}
+
+// Send message
+function sendMessage() {
+  const message = messageInput.value.trim();
+  if (message) {
+    socket.emit('chat-message', message);
+    messageInput.value = '';
+  }
+}
+
+messageInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') {
+    sendMessage();
+  }
+});
+
+// Add message to DOM
+function addMessage(text, isSystem = false) {
+  const li = document.createElement('li');
+  if (isSystem) {
+    li.classList.add('system-message');
+  }
+  li.textContent = text;
+  messagesList.appendChild(li);
+  messagesList.scrollTop = messagesList.scrollHeight;
+}
+
+// Socket event handlers
+socket.on('chat-message', (message) => {
+  addMessage(message);
+  addNotification('New Message', message);
+});
+
+socket.on('user-join', (message) => {
+  addMessage(message, true);
+  addNotification('User Joined', message);
+});
+
+socket.on('user-left', (message) => {
+  addMessage(message, true);
+  addNotification('User Left', message);
+});
+
+// Add notification
+function addNotification(title, body) {
+  notificationCount++;
+  notifBadge.textContent = notificationCount;
+  notifBadge.style.display = 'flex';
+  
+  const notifList = document.getElementById('notificationsList');
+  const notifItem = document.createElement('div');
+  notifItem.className = 'notification-item unread';
+  notifItem.innerHTML = `
+    <div class="notification-header">
+      <span class="notification-title">${title}</span>
+      <span class="notification-time">Just now</span>
+    </div>
+    <div class="notification-body">${body}</div>
+  `;
+  notifList.insertBefore(notifItem, notifList.firstChild);
+}
+</script>
+</body>
+</html>
